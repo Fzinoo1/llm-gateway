@@ -7,6 +7,7 @@ import logging
 import urllib.request
 from typing import Literal
 
+from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, Header, HTTPException, Response
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest
 from pydantic import BaseModel, Field
@@ -16,6 +17,7 @@ from llm_gateway.ledger import Ledger
 from llm_gateway.providers import Message, Provider, build_providers
 from llm_gateway.router import BudgetExceeded, NoRouteAvailable, Router
 
+load_dotenv()  # provider keys live in .env locally; in Kubernetes they come from the Secret
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 
 REQUESTS = Counter(

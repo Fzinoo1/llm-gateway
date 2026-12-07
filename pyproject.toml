@@ -13,6 +13,7 @@ dependencies = [
     "openai>=1.50",
     "pyyaml>=6.0",
     "prometheus-client>=0.20",
+    "python-dotenv>=1.0",
 ]
 
 [project.optional-dependencies]
