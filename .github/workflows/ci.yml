@@ -1,0 +1,67 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12", cache: pip}
+      - run: pip install -e ".[dev]"
+      - run: ruff check . && ruff format --check .
+      - run: pytest -q
+
+  container:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker build -t llm-gateway:local .
+      - name: Smoke test the container (no provider keys: /health must still be 200)
+        run: |
+          docker run -d --name gw -p 8080:8080 -e GATEWAY_CLIENT_KEYS='ci:ci-secret:1.00' llm-gateway:local
+          for i in $(seq 1 20); do curl -fs localhost:8080/health && break || sleep 1; done
+          curl -fs localhost:8080/health | tee /dev/stderr | grep -q '"status":"ok"'
+          # with no providers configured a chat must fail cleanly with 503, not crash
+          code=$(curl -s -o /dev/null -w '%{http_code}' -X POST localhost:8080/v1/chat \
+            -H 'X-API-Key: ci-secret' -H 'content-type: application/json' \
+            -d '{"messages":[{"role":"user","content":"hi"}]}')
+          test "$code" = "503"
+          docker logs gw | tail -5
+          docker rm -f gw
+      - name: Save image for the kubernetes job
+        run: docker save llm-gateway:local -o image.tar
+      - uses: actions/upload-artifact@v4
+        with: {name: image, path: image.tar, retention-days: 1}
+
+  kubernetes:
+    needs: container
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: image}
+      - run: docker load -i image.tar
+      - uses: helm/kind-action@v1
+        with: {cluster_name: llm-gateway, config: kind.yaml}
+      - run: kind load docker-image llm-gateway:local --name llm-gateway
+      - name: Deploy
+        run: |
+          kubectl apply -f k8s/namespace.yaml
+          kubectl -n llm-gateway create secret generic gateway-secrets \
+            --from-literal=GATEWAY_CLIENT_KEYS='ci:ci-secret:1.00'
+          kubectl apply -k k8s/
+          kubectl -n llm-gateway rollout status deploy/llm-gateway --timeout=120s
+      - name: Probe through the Service
+        run: |
+          kubectl -n llm-gateway port-forward svc/llm-gateway 8080:80 &
+          sleep 3
+          curl -fs localhost:8080/health
+          curl -fs localhost:8080/metrics | head -5
+      - if: failure()
+        run: kubectl -n llm-gateway describe pods; kubectl -n llm-gateway logs deploy/llm-gateway

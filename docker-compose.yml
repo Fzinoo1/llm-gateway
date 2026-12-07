@@ -1,0 +1,8 @@
+services:
+  gateway:
+    build: .
+    ports: ["8080:8080"]
+    env_file: .env
+    volumes: ["gateway-data:/data"]
+volumes:
+  gateway-data:

@@ -1,0 +1,23 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: gateway-policy
+  namespace: llm-gateway
+data:
+  gateway.yaml: |
+    tiers:
+      fast:
+        - {provider: anthropic, model: claude-haiku-4-5}
+        - {provider: openai, model: gpt-4o-mini}
+      smart:
+        - {provider: anthropic, model: claude-sonnet-4-5}
+        - {provider: openai, model: gpt-4o}
+    prices:
+      claude-haiku-4-5:  {input: 1.00, output: 5.00}
+      claude-sonnet-4-5: {input: 3.00, output: 15.00}
+      gpt-4o-mini:       {input: 0.15, output: 0.60}
+      gpt-4o:            {input: 2.50, output: 10.00}
+    limits:
+      request_timeout_seconds: 30
+      circuit_breaker: {failure_threshold: 3, cooldown_seconds: 60}
+      budget_alert_fraction: 0.8
