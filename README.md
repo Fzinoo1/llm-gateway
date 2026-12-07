@@ -12,7 +12,7 @@ manifests, and CI deploys it to a real kind cluster on every push.
 app ──X-API-Key──▶ /v1/chat {tier: smart}
                       │
                       ├─ budget check (SQLite ledger, per key, per day)  ──▶ 402 if exhausted
-                      ├─ tier "smart": [anthropic/claude-sonnet-4-5, openai/gpt-4o]
+                      ├─ tier "smart": [anthropic/claude-sonnet-5-5, openai/gpt-4o]
                       │     circuit breaker per provider · timeout · fallback on retriable error
                       ├─ price = tokens × config rate  ──▶ ledger + Prometheus
                       └─ 80% budget ──▶ alert (log + optional Slack webhook)
@@ -37,7 +37,7 @@ pip install -e ".[dev]" && uvicorn llm_gateway.app:app --port 8080
 curl -s localhost:8080/v1/chat -H 'X-API-Key: change-me-1' -H 'content-type: application/json' \
   -d '{"tier":"fast","messages":[{"role":"user","content":"One line on circuit breakers."}]}' | jq
 # {
-#   "text": "...", "provider": "anthropic", "model": "claude-haiku-4-5", "tier": "fast",
+#   "text": "...", "provider": "anthropic", "model": "claude-haiku-5-5", "tier": "fast",
 #   "usage": {"input_tokens": 17, "output_tokens": 31, "cost_usd": 0.000172},
 #   "latency_ms": 640, "fallback_used": false, "attempts": []
 # }

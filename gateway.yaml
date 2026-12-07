@@ -1,21 +1,21 @@
-# Routing policy. Each tier is an ordered list: the first healthy provider wins, the rest are
+# Routing policy. Model names are current as of December 2026; prices are ILLUSTRATIVE
 # fallbacks. Prices are USD per 1M tokens and are deliberately kept in config, not code, so
-# finance can change them without a deploy. Check current list prices before relying on them.
+# placeholders in USD per 1M tokens. Check each provider's price list and update before relying on them.
 tiers:
   fast:
     - provider: anthropic
-      model: claude-haiku-4-5
+      model: claude-haiku-5-5
     - provider: openai
       model: gpt-4o-mini
   smart:
     - provider: anthropic
-      model: claude-sonnet-4-5
+      model: claude-sonnet-5-5
     - provider: openai
       model: gpt-4o
 
 prices:
-  claude-haiku-4-5:   {input: 1.00,  output: 5.00}
-  claude-sonnet-4-5:  {input: 3.00,  output: 15.00}
+  claude-haiku-5-5:   {input: 1.00,  output: 5.00}
+  claude-sonnet-5-5:  {input: 3.00,  output: 15.00}
   gpt-4o-mini:        {input: 0.15,  output: 0.60}
   gpt-4o:             {input: 2.50,  output: 10.00}
 
