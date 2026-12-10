@@ -29,10 +29,10 @@ spec:
             - secretRef: {name: gateway-secrets}
           env:
             - {name: GATEWAY_POLICY_PATH, value: /config/gateway.yaml}
-            - {name: GATEWAY_DB_PATH, value: /data/gateway.sqlite}
+            - {name: GATEWAY_REDIS_URL, value: "redis://redis:6379/0"}
+            # GATEWAY_DATABASE_URL comes from the secret: every replica shares one ledger
           volumeMounts:
             - {name: policy, mountPath: /config, readOnly: true}
-            - {name: data, mountPath: /data}
           resources:
             requests: {cpu: 100m, memory: 128Mi}
             limits: {cpu: 500m, memory: 256Mi}
@@ -50,8 +50,48 @@ spec:
       volumes:
         - name: policy
           configMap: {name: gateway-policy}
-        - name: data
-          emptyDir: {}
+---
+# Workers take queued jobs from Redis. They scale separately from the API.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: llm-gateway-worker
+  namespace: llm-gateway
+  labels: {app: llm-gateway-worker}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: llm-gateway-worker}
+  template:
+    metadata:
+      labels: {app: llm-gateway-worker}
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile: {type: RuntimeDefault}
+      terminationGracePeriodSeconds: 60  # SIGTERM lets the current job finish
+      containers:
+        - name: worker
+          image: llm-gateway:local
+          imagePullPolicy: IfNotPresent
+          command: ["llm-gateway-worker"]
+          envFrom:
+            - secretRef: {name: gateway-secrets}
+          env:
+            - {name: GATEWAY_POLICY_PATH, value: /config/gateway.yaml}
+            - {name: GATEWAY_REDIS_URL, value: "redis://redis:6379/0"}
+          volumeMounts:
+            - {name: policy, mountPath: /config, readOnly: true}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {cpu: 500m, memory: 256Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+      volumes:
+        - name: policy
+          configMap: {name: gateway-policy}
 ---
 apiVersion: v1
 kind: Service

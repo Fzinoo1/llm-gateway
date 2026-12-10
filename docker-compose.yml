@@ -1,8 +1,47 @@
+# Full local stack: API, worker, Postgres (shared ledger) and Redis (rate limits, cache, jobs).
+#   docker compose up --build        then  curl localhost:8080/health
 services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: gateway
+      POSTGRES_PASSWORD: gateway
+      POSTGRES_DB: gateway
+    volumes: ["pg-data:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U gateway -d gateway"]
+      interval: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      retries: 20
+
   gateway:
     build: .
     ports: ["8080:8080"]
-    env_file: .env
-    volumes: ["gateway-data:/data"]
+    env_file:
+      - path: .env
+        required: false
+    environment: &shared-env
+      GATEWAY_DATABASE_URL: postgresql://gateway:gateway@postgres:5432/gateway
+      GATEWAY_REDIS_URL: redis://redis:6379/0
+    depends_on: &deps
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+
+  worker:
+    build: .
+    command: ["llm-gateway-worker"]
+    env_file:
+      - path: .env
+        required: false
+    environment: *shared-env
+    depends_on: *deps
+    healthcheck: {disable: true}
+
 volumes:
-  gateway-data:
+  pg-data:

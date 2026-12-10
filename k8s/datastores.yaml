@@ -1,0 +1,68 @@
+# Postgres and Redis for the kind demo and CI. Single replica, no persistence beyond the pod.
+# In production use a managed Postgres (RDS, Cloud SQL, Azure Database) and managed Redis.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: postgres
+  namespace: llm-gateway
+  labels: {app: postgres}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: postgres}}
+  template:
+    metadata: {labels: {app: postgres}}
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:16-alpine
+          ports: [{containerPort: 5432, name: pg}]
+          env:
+            - {name: POSTGRES_USER, value: gateway}
+            - {name: POSTGRES_DB, value: gateway}
+            - name: POSTGRES_PASSWORD
+              valueFrom: {secretKeyRef: {name: gateway-secrets, key: POSTGRES_PASSWORD}}
+          readinessProbe:
+            exec: {command: ["pg_isready", "-U", "gateway", "-d", "gateway"]}
+            periodSeconds: 3
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {cpu: 500m, memory: 256Mi}
+          volumeMounts: [{name: data, mountPath: /var/lib/postgresql/data}]
+      volumes: [{name: data, emptyDir: {}}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: postgres, namespace: llm-gateway}
+spec:
+  selector: {app: postgres}
+  ports: [{port: 5432, targetPort: pg}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: redis
+  namespace: llm-gateway
+  labels: {app: redis}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: redis}}
+  template:
+    metadata: {labels: {app: redis}}
+    spec:
+      containers:
+        - name: redis
+          image: redis:7-alpine
+          ports: [{containerPort: 6379, name: redis}]
+          readinessProbe:
+            exec: {command: ["redis-cli", "ping"]}
+            periodSeconds: 3
+          resources:
+            requests: {cpu: 50m, memory: 32Mi}
+            limits: {cpu: 250m, memory: 128Mi}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: redis, namespace: llm-gateway}
+spec:
+  selector: {app: redis}
+  ports: [{port: 6379, targetPort: redis}]
