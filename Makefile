@@ -1,4 +1,4 @@
-.PHONY: install test lint image up kind-up kind-deploy kind-down
+.PHONY: install test lint image up loadtest kind-up kind-deploy kind-down
 
 install:        ## dev install
 	pip install -e ".[dev]"
@@ -10,6 +10,8 @@ image:          ## build the container
 	docker build -t llm-gateway:local .
 up:             ## run locally with docker compose (needs .env)
 	docker compose up --build
+loadtest:       ## two replicas with mock providers; needs GATEWAY_DATABASE_URL and GATEWAY_REDIS_URL
+	pip install -q -e ".[loadtest]" && loadtest/all.sh
 kind-up:        ## create a local cluster and load the image
 	kind create cluster --config kind.yaml
 	kind load docker-image llm-gateway:local --name llm-gateway
