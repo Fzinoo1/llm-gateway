@@ -1,0 +1,12 @@
+{
+  "scenario": "budget",
+  "burst": 50,
+  "status": {
+    "200": 4,
+    "402": 46
+  },
+  "calls_let_through": 4,
+  "daily_budget_usd": 0.01,
+  "spent_usd": 0.010032,
+  "overspend_x": 1.0
+}

@@ -109,6 +109,9 @@ machine minutes apart, and that comparison is the point. Raw output is in
 | **Steady, 32 clients, with 200,000 requests already logged that day** | 51 req/s, p50 631 ms, p95 1,048 ms | 569 req/s, p50 55 ms, p95 66 ms |
 | **Outage:** primary provider down for 10 s of a 30 s run | 0 of 8,346 requests failed | 0 of 15,046 failed; first request on the fallback 8 ms after the outage began; back on the primary once the breaker cooldown passed |
 
+A second run on a MacBook (Postgres 16 and Redis from Homebrew) is in
+[`loadtest/results/2026-12-12-macbook/`](loadtest/results/2026-12-12-macbook/).
+
 With a 50 ms provider, a 53.5 ms median means the gateway itself (auth, rate limit, budget
 hold, pricing, two Postgres transactions, metrics) adds about 3.5 ms.
 
@@ -187,7 +190,7 @@ and sends a job through the Service to the worker.
 
 ## Tests
 
-36 tests. 27 run anywhere with no network in about a second; 9 integration tests run
+36 tests. 28 run anywhere with no network in about a second; 8 integration tests run
 against real Postgres and Redis when `GATEWAY_TEST_DATABASE_URL` and `GATEWAY_TEST_REDIS_URL`
 are set, which CI does. They treat two app instances as two replicas: one shared budget, one
 shared rate limit, a cache hit on the other replica, and a job submitted on one replica, run

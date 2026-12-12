@@ -1,0 +1,68 @@
+{
+  "scenario": "failover",
+  "concurrency": 32,
+  "outage_window_s": [
+    10.0,
+    20.0
+  ],
+  "failed_requests": 0,
+  "first_fallback_after_outage_ms": 25.7,
+  "before": {
+    "requests": 5434,
+    "seconds": 10.0,
+    "requests_per_second": 543.4,
+    "status": {
+      "200": 5434
+    },
+    "served_by": {
+      "anthropic": 5434
+    },
+    "fallback_used": 0,
+    "latency_ms": {
+      "p50": 58.0,
+      "p95": 67.5,
+      "p99": 87.0,
+      "max": 122.2,
+      "mean": 59.0
+    }
+  },
+  "during_outage": {
+    "requests": 3475,
+    "seconds": 10.0,
+    "requests_per_second": 347.5,
+    "status": {
+      "200": 3475
+    },
+    "served_by": {
+      "openai": 3475
+    },
+    "fallback_used": 3475,
+    "latency_ms": {
+      "p50": 90.4,
+      "p95": 103.0,
+      "p99": 119.9,
+      "max": 162.0,
+      "mean": 92.1
+    }
+  },
+  "after_recovery": {
+    "requests": 4974,
+    "seconds": 10.02,
+    "requests_per_second": 496.3,
+    "status": {
+      "200": 4974
+    },
+    "served_by": {
+      "anthropic": 4220,
+      "openai": 754
+    },
+    "fallback_used": 754,
+    "latency_ms": {
+      "p50": 59.1,
+      "p95": 92.2,
+      "p99": 102.7,
+      "max": 127.4,
+      "mean": 64.2
+    }
+  }
+}

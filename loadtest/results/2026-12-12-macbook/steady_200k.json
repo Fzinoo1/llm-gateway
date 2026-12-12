@@ -1,0 +1,23 @@
+{
+  "scenario": "steady",
+  "requests": 10859,
+  "seconds": 20.06,
+  "requests_per_second": 541.2,
+  "status": {
+    "200": 10859
+  },
+  "served_by": {
+    "anthropic": 10859
+  },
+  "fallback_used": 0,
+  "latency_ms": {
+    "p50": 58.1,
+    "p95": 66.8,
+    "p99": 83.5,
+    "max": 150.7,
+    "mean": 59.0
+  },
+  "concurrency": 32,
+  "gateway_overhead_ms_p50": 8.1,
+  "gateway_overhead_ms_p95": 16.8
+}
