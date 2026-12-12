@@ -98,7 +98,7 @@ jobs:
         with: {name: image}
       - run: docker load -i image.tar
       - uses: helm/kind-action@v1
-        with: {cluster_name: llm-gateway, config: kind.yaml}
+        with: {cluster_name: llm-gateway, config: kind.yaml, ignore_failed_clean: true}
       - run: kind load docker-image llm-gateway:local --name llm-gateway
       - name: Deploy
         run: |
