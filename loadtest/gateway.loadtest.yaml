@@ -1,0 +1,26 @@
+# Policy for the load test: the same tiers and prices as gateway.yaml, with a short circuit
+# breaker cooldown so recovery after an outage fits inside a 30 second run.
+tiers:
+  fast:
+    - provider: anthropic
+      model: claude-haiku-5-5
+    - provider: openai
+      model: gpt-4o-mini
+  smart:
+    - provider: anthropic
+      model: claude-sonnet-5-5
+    - provider: openai
+      model: gpt-4o
+
+prices:
+  claude-haiku-5-5:   {input: 1.00,  output: 5.00}
+  claude-sonnet-5-5:  {input: 3.00,  output: 15.00}
+  gpt-4o-mini:        {input: 0.15,  output: 0.60}
+  gpt-4o:             {input: 2.50,  output: 10.00}
+
+limits:
+  request_timeout_seconds: 30
+  circuit_breaker:
+    failure_threshold: 3
+    cooldown_seconds: 3
+  budget_alert_fraction: 0.8

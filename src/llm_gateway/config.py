@@ -59,6 +59,7 @@ class Settings(BaseSettings):
     policy_path: str = "gateway.yaml"
     alert_webhook: str = ""
     database_url: str = ""  # postgresql://... -> shared Postgres ledger instead of SQLite
+    db_pool_size: int = 10  # Postgres connections per process
     redis_url: str = ""  # redis://... -> shared rate limits, cache and job queue
     cache_ttl_seconds: int = 3600
     job_ttl_seconds: int = 86_400

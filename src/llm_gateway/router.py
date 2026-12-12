@@ -53,15 +53,37 @@ class Router:
         p = self.policy.price_for(model)
         return round((input_tokens * p.input + output_tokens * p.output) / 1_000_000, 6)
 
-    def _check_budget(self, key: ClientKey, tier: str) -> None:
-        spent = self.ledger.spend_today(key.name)
-        if key.daily_budget_usd and spent >= key.daily_budget_usd:
+    def _estimate(self, tier: str, messages: list[Message], max_tokens: int) -> float:
+        """Roughly what this request could cost: the tier's first priced model, about four
+        characters per input token, and the full output allowance."""
+        input_tokens = sum(len(m.content) for m in messages) // 4 + 1
+        for r in self.policy.tiers[tier]:
+            if r.model in self.policy.prices:
+                return self.cost(r.model, input_tokens, max_tokens)
+        return 0.0
+
+    def _reserve_budget(
+        self, key: ClientKey, tier: str, messages: list[Message], max_tokens: int
+    ) -> int | None:
+        """Hold budget for this request before any provider is called. Counting requests
+        still in flight is what stops a burst of simultaneous requests all seeing the same
+        "under budget" figure and all going through."""
+        if not key.daily_budget_usd:
+            return None
+        hold_s = self.policy.limits.request_timeout_seconds * len(self.policy.tiers[tier]) + 30
+        reservation = self.ledger.reserve(
+            key.name, key.daily_budget_usd, self._estimate(tier, messages, max_tokens), hold_s
+        )
+        if reservation is None:
+            spent = self.ledger.spend_today(key.name)
             self.ledger.log(
                 LogEntry(key.name, tier, None, None, 0, 0, 0, 0, "budget_exceeded", False)
             )
+            in_flight = "" if spent >= key.daily_budget_usd else ", the rest is held in flight"
             raise BudgetExceeded(
-                f"{key.name} has spent ${spent:.4f} of ${key.daily_budget_usd:.2f} today"
+                f"{key.name} has spent ${spent:.4f} of ${key.daily_budget_usd:.2f} today{in_flight}"
             )
+        return reservation
 
     def _maybe_alert(self, key: ClientKey) -> None:
         if not key.daily_budget_usd:
@@ -83,8 +105,22 @@ class Router:
     ) -> RouteResult:
         if tier not in self.policy.tiers:
             raise ValueError(f"Unknown tier '{tier}'")
-        self._check_budget(key, tier)
+        reservation = self._reserve_budget(key, tier, messages, max_tokens)
+        try:
+            return self._route(key, tier, messages, max_tokens, reservation)
+        except BaseException:
+            if reservation is not None:
+                self.ledger.release(reservation)
+            raise
 
+    def _route(
+        self,
+        key: ClientKey,
+        tier: str,
+        messages: list[Message],
+        max_tokens: int,
+        reservation: int | None,
+    ) -> RouteResult:
         attempts: list[str] = []
         timeout = self.policy.limits.request_timeout_seconds
         for i, r in enumerate(self.policy.tiers[tier]):
@@ -105,6 +141,7 @@ class Router:
                 continue
             self.breaker.record_success(r.provider)
             cost = self.cost(r.model, c.input_tokens, c.output_tokens)
+            # one transaction: log the call, add its cost to the day, drop the hold
             self.ledger.log(
                 LogEntry(
                     key.name,
@@ -117,7 +154,8 @@ class Router:
                     c.latency_ms,
                     "ok",
                     fallback_used=i > 0,
-                )
+                ),
+                reservation=reservation,
             )
             self._maybe_alert(key)
             return RouteResult(c, r.provider, cost, fallback_used=i > 0, attempts=attempts)
@@ -125,6 +163,7 @@ class Router:
         self.ledger.log(
             LogEntry(
                 key.name, tier, None, None, 0, 0, 0, 0, "no_route", False, error="; ".join(attempts)
-            )
+            ),
+            reservation=reservation,
         )
         raise NoRouteAvailable(attempts)

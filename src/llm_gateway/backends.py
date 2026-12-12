@@ -23,7 +23,7 @@ def make_ledger(settings: Settings):
     if settings.database_url:
         from llm_gateway.ledger_pg import PostgresLedger
 
-        return PostgresLedger(settings.database_url)
+        return PostgresLedger(settings.database_url, pool_size=settings.db_pool_size)
     return Ledger(settings.db_path)
 
 

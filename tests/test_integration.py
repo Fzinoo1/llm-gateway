@@ -31,9 +31,9 @@ def clean_pg():
 
     from llm_gateway.ledger_pg import PostgresLedger
 
-    PostgresLedger(PG)  # make sure the table exists
+    PostgresLedger(PG).close()  # make sure the tables exist
     with psycopg.connect(PG, autocommit=True) as c:
-        c.execute("TRUNCATE requests")
+        c.execute("TRUNCATE requests, daily_spend, reservations")
 
 
 @pytest.fixture
@@ -145,3 +145,75 @@ def test_job_submitted_on_one_replica_is_run_by_a_worker_and_read_on_another(
     # the job was charged to the shared ledger like any live request
     assert a.get("/v1/usage", headers=h).json()["spent_today_usd"] == pytest.approx(0.0035)
     assert a.get("/health").json()["storage"]["jobs"] == "redis"
+
+
+# ---- concurrency, against real Postgres -------------------------------------------------
+
+
+@needs_pg
+def test_a_burst_across_two_replicas_cannot_overspend(clean_pg, policy, key):
+    """Twenty simultaneous requests split over two replicas, each with its own connection
+    pool, against a budget worth four calls. The row lock in reserve() makes them take
+    turns, so four run, exactly as if they had queued."""
+    from llm_gateway.ledger_pg import PostgresLedger
+    from llm_gateway.router import Router
+    from tests.test_concurrency import SlowProvider, burst
+
+    ledgers = [PostgresLedger(PG, pool_size=10), PostgresLedger(PG, pool_size=10)]
+    try:
+        routers = [Router(policy, {"anthropic": SlowProvider()}, led) for led in ledgers]
+        assert burst(routers, key, 20) == 4
+        assert ledgers[0].spend_today(key.name) == pytest.approx(4 * 0.002501)
+        with ledgers[0].pool.connection() as c:
+            assert c.execute("SELECT COUNT(*) FROM reservations").fetchone()[0] == 0
+    finally:
+        for led in ledgers:
+            led.close()
+
+
+@needs_pg
+def test_replicas_starting_together_on_an_empty_database_do_not_crash():
+    """Two pods running CREATE TABLE IF NOT EXISTS at the same moment used to race, and one
+    died with a duplicate-key error. The advisory lock around the schema makes them queue."""
+    import threading
+
+    import psycopg
+
+    from llm_gateway.ledger_pg import PostgresLedger
+
+    with psycopg.connect(PG, autocommit=True) as c:
+        c.execute("DROP TABLE IF EXISTS requests, daily_spend, reservations")
+    errors, ledgers = [], []
+    start = threading.Barrier(6)
+
+    def boot() -> None:
+        start.wait()
+        try:
+            ledgers.append(PostgresLedger(PG, pool_size=2))
+        except Exception as e:
+            errors.append(e)
+
+    threads = [threading.Thread(target=boot) for _ in range(6)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    for led in ledgers:
+        led.close()
+    assert errors == [] and len(ledgers) == 6
+
+
+@needs_pg
+def test_spend_is_a_running_total_not_a_sum_over_the_log(clean_pg):
+    from llm_gateway.ledger_pg import PostgresLedger
+
+    ledger = PostgresLedger(PG)
+    try:
+        for _ in range(3):
+            ledger.log(LogEntry("c", "fast", "anthropic", "haiku", 10, 10, 0.001, 5, "ok", False))
+        with ledger.pool.connection() as c:
+            rows = c.execute("SELECT client, spent_usd FROM daily_spend").fetchall()
+        assert [(r[0], float(r[1])) for r in rows] == [("c", 0.003)]
+        assert ledger.spend_today("c") == pytest.approx(0.003)
+    finally:
+        ledger.close()

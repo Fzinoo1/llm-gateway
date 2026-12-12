@@ -117,7 +117,13 @@ class OpenAIProvider:
 
 
 def build_providers() -> dict[str, Provider]:
-    """Only construct providers whose credentials are present."""
+    """Only construct providers whose credentials are present. GATEWAY_MOCK_PROVIDERS swaps
+    in mock providers instead, for load tests and demos that must not spend money."""
+    mock = os.getenv("GATEWAY_MOCK_PROVIDERS")
+    if mock:
+        from llm_gateway.mock import build_mock_providers
+
+        return dict(build_mock_providers(mock))
     out: dict[str, Provider] = {}
     if os.getenv("ANTHROPIC_API_KEY"):
         out["anthropic"] = AnthropicProvider()
